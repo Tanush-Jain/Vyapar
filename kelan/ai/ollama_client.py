@@ -279,6 +279,7 @@ class OllamaClient:
                 "prompt": prompt,
                 "system": system or SYSTEM_PROMPT,
                 "stream": False,
+                "format": "json",
                 "options": {
                     "temperature": self.temperature if temperature is None else temperature,
                     "top_p":       0.9,

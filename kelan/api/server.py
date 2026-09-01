@@ -23,7 +23,8 @@ from prometheus_client import (
     Histogram,
     generate_latest,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from typing import Optional, Dict, Any
 from starlette.responses import Response
 
 from ..ai.engine import HybridTrustEngine
@@ -40,6 +41,8 @@ from ..db.models import Entity, Session
 from ..enforcement.ebpf_bridge import EbpfBridge
 from ..protocol.handshake import HandshakeError, HandshakeManager
 from ..sentinel.detector import SentinelDetector
+from ..ai.financial_engine import FinancialGateEngine, VerdictEnum
+from ..ai.financial_prompts import build_prompt as build_financial_prompt
 
 log = structlog.get_logger()
 cfg = get_settings()
@@ -317,6 +320,25 @@ class TrustEvalReq(BaseModel):
     session_id: str
     anomalies:  Any | None = None
 
+class ProposedAction(BaseModel):
+    action_type: str = Field(..., description="e.g., 'offer_discount', 'retry_payment'")
+    payload: Dict[str, Any] = Field(..., description="The exact JSON payload to send to Razorpay API")
+
+class PolicyBounds(BaseModel):
+    max_retries: int
+    max_discount_percent: float
+    auto_escalate_over_amount: float
+
+class FinancialEvalReq(BaseModel):
+    record_context: Dict[str, Any] = Field(..., description="Current state of the invoice/payment")
+    policy_bounds: PolicyBounds
+    proposed_action: ProposedAction
+
+class FinancialEvalRes(BaseModel):
+    verdict: VerdictEnum
+    policy_rule_triggered: Optional[str] = None
+    reason: str
+
 
 class XdpDropReport(BaseModel):
     count:     int
@@ -581,7 +603,7 @@ async def handshake(req: HandshakeReq, request: Request):
         raise HTTPException(status_code=403, detail={"error": "handshake_failed", "reason": str(e)})
  
  
-@app.post("/api/trust/evaluate")
+@app.post("/api/v1/network/evaluate")
 async def trust_evaluate(req: TrustEvalReq, request: Request):
     REQ_COUNT.labels("trust_evaluate").inc()
     
@@ -603,6 +625,35 @@ async def trust_evaluate(req: TrustEvalReq, request: Request):
         raise HTTPException(status_code=503, detail="Engine not initialized")
     verdict = await engine.evaluate(session_ctx)
     return verdict.to_dict()
+
+@app.post("/api/v1/gate/evaluate", response_model=FinancialEvalRes)
+async def evaluate_financial_action(req: FinancialEvalReq):
+    REQ_COUNT.labels("gate_evaluate").inc()
+    try:
+        # Format the prompt using updated prompts
+        formatted_prompt = build_financial_prompt(
+            record_context=req.record_context,
+            policy_bounds=req.policy_bounds.model_dump(),
+            proposed_action=req.proposed_action.model_dump()
+        )
+        
+        # Call the updated FinancialGateEngine
+        gate_engine = FinancialGateEngine(ollama)
+        result = await gate_engine.evaluate(formatted_prompt)
+        
+        return FinancialEvalRes(
+            verdict=result.verdict,
+            policy_rule_triggered=result.policy_rule_triggered,
+            reason=result.reason
+        )
+    except Exception as e:
+        log.error("gate_engine_exception", error=str(e))
+        # Fail closed
+        return FinancialEvalRes(
+            verdict=VerdictEnum.ESCALATE,
+            policy_rule_triggered="SYSTEM_FAILURE",
+            reason=f"Gate engine failed to process request safely: {str(e)}"
+        )
 
 
 @app.post("/api/xdp/drop")
