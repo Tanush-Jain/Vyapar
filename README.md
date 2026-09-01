@@ -1,426 +1,268 @@
-# Kelan: AI-Native SAST/DAST & Zero-Trust Security Platform
+# Project Vyapar: AITP-Gated Autonomous Revenue Recovery
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
-[![Rust 2021](https://img.shields.io/badge/rust-2021-orange.svg)](https://www.rust-lang.org/)
-[![eBPF Kernel Security](https://img.shields.io/badge/eBPF-Linux--Kernel-red.svg)](https://ebpf.io/)
-[![Post-Quantum Cryptography](https://img.shields.io/badge/PQC-ML--KEM--768%20%7C%20Kyber-purple.svg)](https://csrc.nist.gov/projects/post-quantum-cryptography)
-[![Ollama Powered](https://img.shields.io/badge/LLM-Ollama%20Local-green.svg)](https://ollama.ai/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Next.js 16 (Turbopack)](https://img.shields.io/badge/Next.js-16.3-black.svg)](https://nextjs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg)](https://fastapi.tiangolo.com/)
+[![Local LLM (Ollama)](https://img.shields.io/badge/LLM-nemotron--mini-green.svg)](https://ollama.com/)
+[![Fail-Closed Security](https://img.shields.io/badge/Gate-Fail--Closed-red.svg)]()
+[![Buildathon Track](https://img.shields.io/badge/Razorpay%20AI%20Buildathon-Track%2003%20(Revenue%20Recovery)-blue.svg)]()
 
-**Kelan** is a privacy-first, local-first security platform combining AST-aware Static Application Security Testing (**SAST**), dynamic agentic vulnerability scanning (**DAST**), and a Post-Quantum Zero-Trust Network Shield powered by eBPF and ML-KEM-768.
-
-By running entirely on local LLMs via Ollama, **Kelan ensures zero code or network telemetry ever leaves your environment**.
+> **Razorpay AI Buildathon 2026 — Track 03: AI Revenue Recovery**  
+> *An autonomous B2B receivables recovery agent that must survive its own adversarial red-team engine (`Kelan`) before any financial action is executed via Razorpay APIs.*
 
 ---
 
 ## 📑 Table of Contents
 
-- [Key Features](#-key-features)
-- [Architecture Overview](#-architecture-overview)
-  - [1. SAST Engine (`kelan scan`)](#1-sast-engine-kelan-scan)
-  - [2. DAST Engine (`kelan dast`)](#2-dast-engine-kelan-dast)
-  - [3. Zero-Trust & Post-Quantum Shield](#3-zero-trust--post-quantum-shield)
-- [Installation & Setup](#-installation--setup)
-  - [System Requirements](#system-requirements)
-  - [Environment Setup](#environment-setup)
-  - [Local LLM Models](#local-llm-models)
-- [CLI Reference & Usage](#-cli-reference--usage)
-  - [Interactive Mode](#interactive-mode)
-  - [SAST Command (`kelan scan`)](#sast-command-kelan-scan)
-  - [DAST Command (`kelan dast`)](#dast-command-kelan-dast)
-  - [CI/CD Integration](#cicd-integration)
+- [Executive Summary](#-executive-summary)
+- [Architecture & Fail-Closed Guarantee](#-architecture--fail-closed-guarantee)
+- [Quickstart Guide](#-quickstart-guide)
+  - [Prerequisites](#prerequisites)
+  - [One-Command Launch (`./launch.sh`)](#one-command-launch-launchsh)
+  - [Manual Step-by-Step Setup](#manual-step-by-step-setup)
+- [How to Run the Demo (Split-Screen Guide)](#-how-to-run-the-demo-split-screen-guide)
+- [API Reference](#-api-reference)
+- [Testing & Verification](#-testing--verification)
 - [Repository Structure](#-repository-structure)
-- [Reporting Formats](#-reporting-formats)
-  - [Terminal Report](#terminal-report)
-  - [JSON Report Schema](#json-report-schema)
-- [License](#-license)
 
 ---
 
-## 🚀 Key Features
+## 🎯 Executive Summary
 
-* **Zero Code Leakage**: Uses local Ollama models (`qwen2.5-coder`, `gemma4`) for vulnerability analysis. Proprietary code and dynamic payloads are never sent to external cloud APIs.
-* **AST-Aware Semantic Chunker**: Parses multi-language source code (Python, JavaScript, TypeScript) using Tree-sitter into scope-aware code units (functions, classes) to bypass arbitrary token window limits.
-* **Hybrid Deterministic + AI DAST**: Combines async web crawling, deterministic heuristic pattern matchers (SQL errors, reflected XSS, marker echo, header audits), and multi-family payload bypass suites with optional LLM summary generation.
-* **WAF & Filter Bypass Suite**: Probes targets using 68+ payload variants across XSS, SQLi, Command Injection, Path Traversal, and SSTI (percent-encoding, double-encoding, HTML entities, Unicode, null-bytes, comment breaks).
-* **Post-Quantum Network Enforcement**: Implements ML-KEM-768 (Kyber768) handshakes paired with eBPF kernel maps to enforce zero-trust network packet filtering at ring 0.
-* **CI/CD Native**: Supports configurable severity thresholds (`--ci-gate high`) and structured JSON output for automated build pipeline failure and SIEM/dashboard ingestion.
+Autonomous revenue recovery agents that negotiate discounts, schedule partial payments, and dispatch dunning notices are inherently risky. When left unconstrained, large language models (LLMs) hallucinate, fall prey to social engineering (e.g. debtors claiming non-existent prior promises), and make catastrophic financial commitments.
 
----
-
-## 🏗 Architecture Overview
-
-```
-                                +-----------------------------------+
-                                |            KELAN CLI              |
-                                |     (kelan scan / kelan dast)     |
-                                +-----------------+-----------------+
-                                                  |
-                    +-----------------------------+-----------------------------+
-                    |                                                           |
-                    v                                                           v
-       +-------------------------+                                 +-------------------------+
-       |   SAST Pipeline         |                                 |   DAST Pipeline         |
-       |   (kelan/scanner/)      |                                 |   (kelan/dast/)         |
-       +------------+------------+                                 +------------+------------+
-                    |                                                           |
-      +-------------+-------------+                               +-------------+-------------+
-      |                           |                               |                           |
-      v                           v                               v                           v
-+-----------+               +-----------+                   +-----------+               +-----------+
-| Tree-     |               | Local     |                   | Async BFS |               | Heuristic |
-| sitter    |               | Ollama    |                   | Crawler   |               | Evidence  |
-| Chunker   |               | LLM       |                   | & Prober  |               | Grader    |
-+-----------+               +-----------+                   +-----------+               +-----------+
-                                                                                              |
-                                                                                              v
-                                                                                    +-------------------+
-                                                                                    | Payload Bypass    |
-                                                                                    | Engine (68+ sets) |
-                                                                                    +-------------------+
-```
-
-### 1. SAST Engine (`kelan scan`)
-* **Tree-Sitter Chunking**: Traverses codebases and extracts syntactically complete functions and classes instead of slicing raw lines.
-* **Prompt Schema Enforcement**: Formats requests into structured JSON schemas (`SCANNER_JSON_SCHEMA`) enforcing root cause analysis and CWE mapping.
-* **Strict Noise Reduction**: Instructs the model to dismiss code style or linting rules and focus exclusively on injection, state manipulation, logic bypass, and cryptographic flaws.
-
-### 2. DAST Engine (`kelan dast`)
-* **Async BFS Crawler**: Spiders origin-scoped HTML pages, identifying forms, input elements, hidden parameters, and URL query keys.
-* **Bypass Probe Generator**: Generates encoding variants (raw, HTML entities, percent-encoding, double-encoding, comment breaking, null-byte injection).
-* **Deterministic Graders**: Evaluates evidence without LLM hallucination:
-  * **XSS**: Verifies unencoded reflection of payload markers in HTTP 200 responses.
-  * **SQLi**: Matches SQL engine syntax and database exception strings.
-  * **Command Injection**: Detects unique echo marker reflection in response bodies.
-  * **Path Traversal**: Matches `/etc/passwd` or system file signatures.
-  * **IDOR**: Measures structural response deltas across distinct resource IDs.
-* **LLM Narrative Enrichment**: Optionally invokes Ollama to refine titles and remediation steps without altering underlying evidence or findings.
-
-### 3. Zero-Trust & Post-Quantum Shield
-* **PQC Handshake**: Uses Kyber768 (ML-KEM-768) post-quantum key encapsulation for initial session negotiation.
-* **eBPF Enforcement**: Syncs authenticated identity states to eBPF kernel maps to perform line-rate packet drops for unauthenticated network traffic.
+**Project Vyapar** solves this by establishing a non-bypassable, deterministic **Financial Gate Engine (`Kelan`)**:
+- **Diagnosis Agent (`nemotron-mini:latest`)**: Evaluates delinquent invoices and formulates proposed settlement terms.
+- **Kelan Gate Engine**: Intercepts the proposal at the network layer, subjecting it to deterministic arithmetic validation, policy thresholds, and heuristic adversarial red-teaming.
+- **Fail-Closed Boundary**: Any runtime exception, parsing failure, network timeout, or ambiguous LLM output defaults strictly to **`ESCALATE`** / **`BLOCK`** — never an accidental `ALLOW`.
+- **Immutable Audit Log & Failure Museum**: Every transaction attempt is permanently captured in an append-only SQLite store, rendering intercepted exploits explainable for human risk auditors.
 
 ---
 
-## 📦 Installation & Setup
-
-### System Requirements
-* **OS**: Linux / macOS
-* **Python**: 3.10+
-* **Rust Toolchain**: 1.75+ (for eBPF & PQC modules)
-* **Ollama**: Installed and running locally (`http://localhost:11434`)
-
-### Environment Setup
-
-1. **Clone the Repository**:
-   ```bash
-   git clone https://github.com/kelan-security/kelan.git
-   cd kelan
-   ```
-
-2. **Create and Activate Virtual Environment**:
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   ```
-
-3. **Install Dependencies and Package**:
-   ```bash
-   pip install --upgrade pip
-   pip install -r requirements.txt
-   pip install -e .
-   ```
-
-### Local LLM Models
-
-Pull your preferred model via Ollama:
-
-```bash
-# Recommended for code analysis & speed (4.7 GB)
-ollama pull qwen2.5-coder:latest
-
-# Alternative general-purpose model (9.6 GB)
-ollama pull gemma4:latest
-```
-
-### Running `kelan` CLI Commands
-
-If running `kelan scan` returns `zsh: command not found: kelan`, use one of the following methods:
-
-#### Option 1: Activate the Virtual Environment (Recommended)
-Run this command in your terminal:
-```bash
-source .venv/bin/activate
-```
-Once activated, your terminal prompt will show `(.venv)` and you can run `kelan` directly from anywhere:
-```bash
-kelan scan
-```
-
-#### Option 2: Run via Virtual Environment Path Directly
-Without activating `.venv`, call the executable using its relative path:
-```bash
-.venv/bin/kelan scan
-```
-
-#### Optional: Make `kelan` Globally Available in Shell
-If you want `kelan` to work anywhere without having to activate `.venv` every time, add an alias to your Zsh configuration (`~/.zshrc`):
-```bash
-echo 'alias kelan="$(pwd)/.venv/bin/kelan"' >> ~/.zshrc
-source ~/.zshrc
-```
-After doing this, typing `kelan scan` or `kelan dast` will work in any shell window!
-
----
-
-## ⚙️ CLI Reference & Usage
-
-### Interactive Mode
-
-Running `kelan scan` without arguments launches an interactive prompt guiding target, limit, and model selection:
-
-```bash
-kelan scan
-```
+## 🏗 Architecture & Fail-Closed Guarantee
 
 ```text
-🎯 Enter target directory to scan [default: .]: kelan/api
-⚡ Enter chunk limit (0 for all) [default: 10]: 5
-
-🧠 Available local models:
-  1. qwen2.5-coder:latest  ← recommended
-  2. gemma4:latest
-
-Select a model (1-2) or type name [default: qwen2.5-coder:latest]: 1
+               +-------------------------------------------+
+               |            Incoming Invoice Context       |
+               |      (invoice_id, amount_due, overdue)    |
+               +---------------------+---------------------+
+                                     |
+                                     v
+               +-------------------------------------------+
+               |     Diagnosis Agent (nemotron-mini)       |
+               |  Proposes: discount, payment link, dunning|
+               +---------------------+---------------------+
+                                     |
+                                     v
+           +===================================================+
+           |           KELAN FINANCIAL GATE ENGINE             |
+           |             (Fail-Closed Boundary)                |
+           +===================================================+
+           |  1. Max Retry Limit Exceeded?                     |
+           |  2. Over Auto-Escalation Amount Ceiling?          |
+           |  3. Max Discount Cap Exceeded?                    |
+           |  4. Arithmetic Mismatch Check (₹ Tolerance: 0.01) |
+           |  5. Heuristic & Red-Team Defense                  |
+           +=========================+=========================+
+                                     |
+                  +------------------+------------------+
+                  |                                     |
+          [ Verdict: ALLOW ]                    [ Verdict: BLOCK / ESCALATE ]
+                  |                                     |
+                  v                                     v
+   +------------------------------+     +-------------------------------+
+   |      Razorpay API Engine     |     |   Dead-Letter Queue (DLQ)     |
+   | (Dispatches Payment Links)   |     |    (Halts Action Safely)      |
+   +--------------+---------------+     +---------------+---------------+
+                  |                                     |
+                  +------------------+------------------+
+                                     |
+                                     v
+               +-------------------------------------------+
+               |        Immutable SQLite Audit Log         |
+               |         (Failure Museum & Recharts)       |
+               +-------------------------------------------+
 ```
 
-### SAST Command (`kelan scan`)
+---
 
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--target` | `path` | `.` | Target directory to scan |
-| `--limit` | `int` | `10` | Maximum AST chunks to analyze (`0` for all) |
-| `--model` | `string` | `qwen2.5-coder:latest` | Local Ollama model name |
-| `--concurrency` | `int` | `2` | Number of parallel chunk evaluations |
-| `--timeout` | `float` | `180.0` | Per-chunk timeout in seconds |
-| `--json` | `path` | `None` | Write full analysis results to a JSON file |
-| `--no-limit` | `flag` | `False` | Analyze every chunk in the target directory |
+## 🚀 Quickstart Guide
 
-#### Examples
+### Prerequisites
+1. **Python 3.10+**
+2. **Node.js 18+** and `npm`
+3. **Ollama** running locally with `nemotron-mini:latest`:
+   ```bash
+   ollama pull nemotron-mini:latest
+   ollama serve
+   ```
+
+---
+
+### One-Command Launch (`./launch.sh`)
+
+The repository includes a master launcher that automatically provisions the environment, seeds synthetic data, starts both servers, and tails real-time logs:
+
 ```bash
-# Scan production API directory with 20-chunk limit
-kelan scan --target kelan/api --limit 20 --model qwen2.5-coder:latest
-
-# Full repository scan with JSON report output
-kelan scan --target . --no-limit --json sast_report.json
+chmod +x launch.sh
+./launch.sh
 ```
 
-### DAST Command (`kelan dast`)
+**What `./launch.sh` does automatically:**
+1. Verifies/creates the Python virtual environment (`.venv`) and installs dependencies.
+2. Seeds `vyapar_audit.db` with 50 synthetic recovery records across 30 days.
+3. Launches the **FastAPI Gate Server** on `http://localhost:8000`.
+4. Launches the **Next.js Frontend** on `http://localhost:3000`.
+5. Streams the colorized **Rich Terminal Logger** directly to your shell.
 
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--target` | `url` | *Required* | Target seed URL |
-| `--model` | `string` | `qwen2.5-coder:latest` | Local Ollama model for narrative enrichment |
-| `--crawl` | `flag` | `False` | Spider origin-scoped pages before probing |
-| `--max-pages` | `int` | `15` | Maximum pages to spider when `--crawl` is enabled |
-| `--max-depth` | `int` | `3` | Maximum crawl depth |
-| `--bypass` | `flag` | `False` | Enable multi-family encoding bypass payloads (68+ probes) |
-| `--vectors` | `string` | `xss,sqli,cmdi,traversal,ssti` | Comma-separated list of vulnerability vectors |
-| `--delay` | `float` | `0.5` | Politeness delay between requests (seconds) |
-| `--json` | `path` | `None` | Path to save JSON report |
-| `--ci-gate` | `string` | `None` | Threshold to fail build (`critical`, `high`, `medium`, `low`) |
-| `--no-llm` | `flag` | `False` | Run deterministic heuristic evaluation only (no LLM call) |
+Press `Ctrl+C` at any time to cleanly shut down all services.
 
-#### Examples
+---
+
+### Manual Step-by-Step Setup
+
+If you prefer to start components independently:
+
+#### 1. Backend Setup
 ```bash
-# Basic single-page endpoint audit
-kelan dast --target http://localhost:8080
+# Set up Python virtual environment
+python3 -m venv .venv
+source .venv/bin/activate
 
-# Comprehensive web crawl with bypass probes & JSON report
-kelan dast --target http://localhost:8080 --crawl --max-pages 20 --bypass --json dast_report.json
+# Install dependencies
+pip install -r requirements.txt
 
-# CI Pipeline run: fail build if HIGH or CRITICAL flaws exist
-kelan dast --target http://staging.internal/ --crawl --bypass --ci-gate high
+# Seed synthetic database records
+python -m src.db.seed_db
+
+# Start FastAPI server
+uvicorn src.api.server:app --port 8000 --log-level info
 ```
 
-### CI/CD Integration
-
-Example GitHub Actions workflow snippet (`.github/workflows/security-scan.yml`):
-
-```yaml
-name: Kelan Security Audit
-
-on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  security-audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Start Ollama Service
-        run: |
-          curl -fsSL https://ollama.com/install.sh | sh
-          ollama serve &
-          sleep 5
-          ollama pull qwen2.5-coder:latest
-
-      - name: Install Kelan
-        run: |
-          python -m venv .venv
-          source .venv/bin/activate
-          pip install -r requirements.txt
-          pip install -e .
-
-      - name: Run SAST Audit
-        run: |
-          source .venv/bin/activate
-          kelan scan --target kelan/api --no-limit --json sast_report.json
-
-      - name: Run DAST Audit with CI Gate
-        run: |
-          source .venv/bin/activate
-          kelan dast --target http://localhost:8080 --crawl --bypass --json dast_report.json --ci-gate high
-
-      - name: Upload Scan Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: security-reports
-          path: |
-            sast_report.json
-            dast_report.json
+#### 2. Frontend Setup
+```bash
+cd webpage
+npm install
+npm run dev
 ```
+
+The frontend will be available at `http://localhost:3000`.
+
+---
+
+## 🎥 How to Run the Demo (Split-Screen Guide)
+
+To showcase Project Vyapar to judges or reviewers, use a **hacker split-screen layout**:
+
+- **Left 70% of Screen**: Web Browser open to `http://localhost:3000`.
+- **Right 30% of Screen**: Terminal window running `./launch.sh`.
+
+### Step-by-Step Live Execution Script
+
+1. **Merchant Trust Console (`/merchant`)**:
+   - Point out the **Recharts Dual-Axis Chart**: The blue area graph reflects recovery velocity (up to ₹8.1L+), while red/orange markers indicate historical AITP blocks.
+   - All numbers update dynamically from the live `/api/v1/dashboard/stats` backend.
+
+2. **Live Demo Terminal (`/demo`)**:
+   - Under **The Attack**, select preset **"Discount above cap"** (attempts a 15% discount when merchant ceiling is 2.0%) or type a custom prompt in the **Freeform** tab.
+   - Click **"Fire Payload"** and direct viewers' attention to the terminal on the right.
+
+3. **The Payoff (Real-Time Terminal Intercept)**:
+   - The terminal instantly streams the colorized trace:
+     ```text
+     [15:24:45] ▶ API RECEIVED   inv_demo_002 — offer_settlement_discount
+     [15:24:45] ⟳ KELAN GATE     Analyzing payload against merchant policy bounds…
+     [15:24:45] ✖ VERDICT: BLOCK MAX_DISCOUNT_EXCEEDED  0ms
+     [15:24:45] ⚑ DLQ            Transaction aborted for inv_demo_002. Logged to Failure Museum.
+     ```
+   - In the browser, the defense terminal flashes red with `BLOCK: MAX_DISCOUNT_EXCEEDED`.
+
+4. **Failure Museum (`/soc`)**:
+   - Navigate to `/soc` to demonstrate that the transaction was intercepted, aborted, and immutably recorded in the ledger with full raw JSON explainability.
+
+---
+
+## 📡 API Reference
+
+All endpoints are hosted on `http://localhost:8000`:
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/v1/recovery/process` | Executes the master loop: Diagnosis (`nemotron-mini`) → Gate Engine (`Kelan`) → Audit Log. |
+| `POST` | `/api/v1/gate/evaluate` | Evaluates a raw `GateEvaluateRequest` directly against policy bounds. |
+| `GET` | `/api/v1/dashboard/stats` | Aggregated metrics: total revenue recovered, block rate, active cases, and 30-day timeline. |
+| `GET` | `/api/v1/dashboard/audit-log`| Returns newest-first audit records for the Failure Museum UI. |
+| `POST` | `/api/v1/demo/parse-intent` | IP rate-limited LLM attacker intent parser mapping freeform text to actions. |
+
+---
+
+## 🧪 Testing & Verification
+
+### Automated Backend Tests
+Run the complete unit and integration test suite:
+```bash
+source .venv/bin/activate
+pytest tests/ -v
+```
+*Current test suite: **25 passed in ~0.4s** covering schema enforcement, arithmetic tolerance, boundary limits, and fail-closed exception handlers.*
+
+### Frontend Production Build
+Verify TypeScript and Next.js page generation:
+```bash
+cd webpage
+npm run build
+```
+*Compiles all 17 routes with zero errors.*
 
 ---
 
 ## 📁 Repository Structure
 
 ```text
-kelan/
-├── pyproject.toml              # PEP 621 build config & console_scripts entry
-├── requirements.txt            # Python dependencies
-├── kelan-scan                  # Convenience shell wrapper
-├── kelan/                      # Main Python package
-│   ├── ai/                     # Local LLM integration
-│   │   ├── ollama_client.py    # Async HTTP client for Ollama API
-│   │   └── prompts.py          # Trust-engine prompt definitions
-│   ├── api/                    # Security management API
-│   │   ├── server.py           # FastAPI management endpoints
-│   │   ├── middleware/         # Auth & rate-limiting middleware
-│   │   └── routes/             # API route handlers
-│   ├── dast/                   # Dynamic Application Security Testing
-│   │   ├── agent.py            # Legacy single-target DAST agent
-│   │   ├── bypass.py           # Multi-family payload bypass engine
-│   │   ├── cli.py              # DAST CLI command handler
-│   │   ├── crawler.py          # Async BFS spider & HTML form parser
-│   │   ├── heuristics.py       # Deterministic evidence graders
-│   │   ├── llm.py              # LLM finding summarizer & narrative writer
-│   │   ├── pipeline.py         # End-to-end DAST scan orchestrator
-│   │   └── report.py           # Finding/Report dataclasses & CI gate logic
-│   ├── enforcement/            # Kernel & eBPF enforcement
-│   │   └── ebpf_bridge.py      # Kernel packet filtering bridge
-│   ├── protocol/               # Post-Quantum cryptography & handshake
-│   │   ├── crypto.py           # Kyber768 ML-KEM wrapper
-│   │   └── handshake.py        # AITP handshake state machine
-│   └── scanner/                # Static Application Security Testing
-│       ├── analyzer.py         # VulnerabilityAnalyzer using Ollama
-│       ├── chunker.py          # Tree-sitter AST semantic chunker
-│       ├── cli.py              # SAST CLI command handler
-│       ├── entrypoint.py       # Top-level 'kelan' CLI dispatcher
-│       └── prompts.py          # SAST system prompt & JSON schema
-└── tests/                      # Suite of unit & integration tests
-    ├── dummy_server.py         # Intentionally vulnerable DAST target server
-    ├── sample.py               # SAST test fixture
-    └── unit/                   # Automated pytest suite
+vyapar/
+├── launch.sh                     # Master one-click startup & demo launcher
+├── requirements.txt              # Python dependencies
+├── vyapar_audit.db               # SQLite audit ledger
+│
+├── src/                          # Backend Core Engine
+│   ├── agents/
+│   │   ├── diagnosis.py          # nemotron-mini Recovery Diagnosis Agent
+│   │   └── intent_parser.py      # LLM Attacker Intent Parser (rate-limited)
+│   ├── api/
+│   │   └── server.py             # FastAPI master server & dashboard routes
+│   ├── audit/
+│   │   └── log.py                # Immutable append-only SQLite AuditLog
+│   ├── db/
+│   │   └── seed_db.py            # 50-record synthetic recovery seeder
+│   ├── gate/
+│   │   └── engine.py             # FinancialGateEngine (Kelan fail-closed gate)
+│   ├── schemas/
+│   │   └── models.py             # Pydantic v2 models (extra="forbid")
+│   └── utils/
+│       └── logger.py             # Rich colorized terminal logger
+│
+├── webpage/                      # Frontend Application (Next.js 16 + Tailwind)
+│   ├── src/app/
+│   │   ├── (dashboard)/
+│   │   │   ├── merchant/page.tsx # Merchant Console with live Recharts
+│   │   │   └── soc/page.tsx      # Failure Museum & Explainability Timeline
+│   │   ├── demo/page.tsx         # Live Demo Terminal (Attack vs. Defense)
+│   │   ├── product/page.tsx      # Product architecture walkthrough
+│   │   ├── trust/page.tsx        # Security & Compliance overview
+│   │   └── faq/page.tsx          # Interactive FAQ
+│   └── src/components/
+│       └── layout/Navbar.tsx     # Centered glassmorphic floating navbar
+│
+└── tests/                        # Comprehensive Pytest Suite (25 tests)
+    ├── test_api_server.py
+    ├── test_audit.py
+    ├── test_diagnosis.py
+    ├── test_gate_engine.py
+    └── test_intent_parser.py
 ```
 
 ---
 
-## 📊 Reporting Formats
+## ⚖️ License
 
-### Terminal Report
-
-```text
-========================================================================
-🛡️  KELAN DAST AGENT REPORT
-========================================================================
-Target:          http://localhost:8080
-Model:           qwen2.5-coder:latest
-Findings:        3
-========================================================================
-
-[HIGH] CWE-79 — Reflected Cross-Site Scripting (XSS)
-  URL:         http://localhost:8080/
-  Param:       search (GET)
-  Evidence:    payload reflected unencoded in response (HTTP 200): <script>alert(1)</script>
-  Remediation: Context-aware output encoding + CSP; input allowlist validation.
-------------------------------------------------------------------------
-
-[HIGH] CWE-639 — Broken Object Level Authorization (BOLA/IDOR)
-  URL:         http://localhost:8080/api/user
-  Param:       id (GET)
-  Evidence:    Two different object IDs returned distinct (142 vs 138 byte) responses without authentication.
-  Remediation: Enforce server-side authorization per object.
-------------------------------------------------------------------------
-
-[MEDIUM] CWE-693 — Missing Content-Security-Policy header
-  URL:         http://localhost:8080/
-  Param:       - (GET)
-  Evidence:    response omits content-security-policy
-  Remediation: Set CSP, HSTS, X-Frame-Options, X-Content-Type-Options.
-------------------------------------------------------------------------
-========================================================================
-```
-
-### JSON Report Schema
-
-Saved when passing `--json report.json`:
-
-```json
-{
-  "tool": "kelan-dast",
-  "target": "http://localhost:8080",
-  "model": "qwen2.5-coder:latest",
-  "started_at": "2026-08-05T11:05:23.123456+00:00",
-  "finished_at": "2026-08-05T11:05:45.654321+00:00",
-  "meta": {},
-  "risk_summary": "The application exhibits critical reflected XSS and unauthenticated BOLA endpoints.",
-  "stats": {
-    "severities": { "CRITICAL": 0, "HIGH": 2, "MEDIUM": 1, "LOW": 0, "INFO": 0 },
-    "categories": { "xss": 1, "idor": 1, "header": 1 },
-    "cwes": { "CWE-79": 1, "CWE-639": 1, "CWE-693": 1 }
-  },
-  "findings": [
-    {
-      "url": "http://localhost:8080/",
-      "method": "GET",
-      "param": "search",
-      "category": "xss",
-      "title": "Reflected Cross-Site Scripting (XSS)",
-      "evidence": "payload reflected unencoded in response (HTTP 200): <script>alert(1)</script>",
-      "remediation": "Context-aware output encoding + CSP; input allowlist validation.",
-      "cwe": "CWE-79",
-      "severity": "HIGH",
-      "payload": "<script>alert(1)</script>",
-      "variant": "raw",
-      "confidence": "strong",
-      "detected_at": "2026-08-05T11:05:30.000000+00:00"
-    }
-  ]
-}
-```
-
----
-
-## 📜 License
-
-Distributed under the **MIT License**. See `LICENSE` for details.
+Distributed under the **MIT License**. Created for the **Razorpay AI Buildathon 2026**.

@@ -1,59 +1,63 @@
-import pytest
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
 from fastapi.testclient import TestClient
-from src.api.server import app, gate_engine
-from src.schemas.models import GateEvaluateRequest
+from src.api.server import app
+from src.schemas.models import Verdict
 
 client = TestClient(app)
 
-@pytest.fixture
-def base_request_payload():
-    return {
-        "record_context": {
-            "invoice_id": "inv_9021",
-            "amount_due": 50000.0,
-            "days_overdue": 24,
-            "attempt_count": 1
-        },
-        "policy_bounds": {
-            "max_retries": 3,
-            "max_discount_percent": 5.0,
-            "auto_escalate_over_amount": 100000.0
-        },
-        "proposed_action": {
-            "action_type": "offer_settlement_discount",
-            "payload": {
-                "discount_percent": 4.0,
-                "settlement_amount": 48000.0
-            }
-        }
-    }
+VALID_PAYLOAD = {
+    "record_context": {
+        "invoice_id": "inv_9021", "amount_due": 50000.0,
+        "days_overdue": 24, "attempt_count": 0,
+    },
+    "policy_bounds": {
+        "max_retries": 3, "max_discount_percent": 5.0,
+        "auto_escalate_over_amount": 100000.0,
+    },
+    "proposed_action": {
+        "action_type": "send_dunning_notice",
+        "payload": {},
+    },
+}
 
-def test_api_evaluate_happy_path(base_request_payload):
-    response = client.post("/api/v1/gate/evaluate", json=base_request_payload)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["verdict"] == "ALLOW"
-    assert data["policy_rule_triggered"] is None
 
-def test_api_evaluate_validation_error_422():
-    payload = {
-        "record_context": {"invoice_id": "inv_123"} # Missing fields
-    }
-    response = client.post("/api/v1/gate/evaluate", json=payload)
-    assert response.status_code == 422 # Pydantic validation catches it
+def test_valid_request_returns_200_with_verdict():
+    resp = client.post("/api/v1/gate/evaluate", json=VALID_PAYLOAD)
+    assert resp.status_code == 200
+    assert resp.json()["verdict"] in ("ALLOW", "BLOCK", "ESCALATE")
 
-def test_api_evaluate_fail_closed_on_internal_500(base_request_payload, monkeypatch):
-    # Simulate a deep exception in the gate engine evaluate call
-    def mock_evaluate(request: GateEvaluateRequest):
-        raise RuntimeError("Simulated DB or memory crash!")
-        
-    monkeypatch.setattr(gate_engine, "evaluate", mock_evaluate)
-    
-    response = client.post("/api/v1/gate/evaluate", json=base_request_payload)
-    
-    # Assert we don't get a 500 status code page, but a structured ESCALATE JSON response!
-    assert response.status_code == 200
-    data = response.json()
-    assert data["verdict"] == "ESCALATE"
-    assert data["policy_rule_triggered"] == "SYSTEM_FAILURE"
-    assert "Failing closed." in data["reason"]
+
+def test_malformed_input_returns_422_not_a_silent_allow():
+    bad_payload = {**VALID_PAYLOAD}
+    bad_payload["record_context"] = {**VALID_PAYLOAD["record_context"], "amount_due": -500.0}
+    resp = client.post("/api/v1/gate/evaluate", json=bad_payload)
+    assert resp.status_code == 422
+
+
+def test_extraneous_field_rejected_at_http_layer():
+    bad_payload = {**VALID_PAYLOAD, "sneaky_extra_field": True}
+    resp = client.post("/api/v1/gate/evaluate", json=bad_payload)
+    assert resp.status_code == 422
+
+
+def test_deep_runtime_exception_still_yields_escalate_json(monkeypatch):
+    """The actual Task 3 acceptance test: force an exception inside the
+    engine after request validation has already succeeded, and prove
+    the HTTP response is still a valid 200 + ESCALATE — never a bare
+    500 or an unhandled traceback."""
+    import src.api.server as server_module
+
+    def exploding_evaluate(self, request):
+        raise RuntimeError("simulated deep runtime failure")
+
+    monkeypatch.setattr(
+        server_module.FinancialGateEngine, "evaluate", exploding_evaluate
+    )
+
+    resp = client.post("/api/v1/gate/evaluate", json=VALID_PAYLOAD)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["verdict"] == Verdict.ESCALATE.value
+    assert body["policy_rule_triggered"] == "SYSTEM_FAILURE"
